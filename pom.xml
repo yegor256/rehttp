@@ -216,6 +216,11 @@
       <plugins>
         <plugin>
           <groupId>org.codehaus.mojo</groupId>
+          <artifactId>versions-maven-plugin</artifactId>
+          <version>2.25.3</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
           <artifactId>build-helper-maven-plugin</artifactId>
           <version>3.9.0</version>
         </plugin>
@@ -287,24 +292,21 @@
       <build>
         <plugins>
           <plugin>
-            <artifactId>maven-dependency-plugin</artifactId>
+            <groupId>io.github.download-maven-plugin</groupId>
+            <artifactId>download-maven-plugin</artifactId>
+            <version>2.2.0</version>
             <executions>
               <execution>
                 <id>unpack-dynamodb-local</id>
+                <phase>generate-resources</phase>
                 <goals>
-                  <goal>unpack</goal>
+                  <goal>wget</goal>
                 </goals>
                 <configuration>
-                  <artifactItems>
-                    <artifactItem>
-                      <groupId>com.jcabi</groupId>
-                      <artifactId>DynamoDBLocal</artifactId>
-                      <version>2023-05-26</version>
-                      <type>zip</type>
-                      <outputDirectory>${project.build.directory}/dynamodb-dist</outputDirectory>
-                      <overWrite>false</overWrite>
-                    </artifactItem>
-                  </artifactItems>
+                  <url>https://d1ni2b6xgvw0s0.cloudfront.net/v2.x/dynamodb_local_2026-10-14.zip</url>
+                  <sha256>667cde09f96f4785cede4d107d8066011e5eeceb5dd4566ea8c74c0d378fe919</sha256>
+                  <unpack>true</unpack>
+                  <outputDirectory>${project.build.directory}/dynamodb-dist</outputDirectory>
                 </configuration>
               </execution>
             </executions>
