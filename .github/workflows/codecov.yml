@@ -27,7 +27,7 @@ jobs:
           restore-keys: |
             maven-
       - run: mvn install -Pjacoco
-      - uses: codecov/codecov-action@v7.1.1
+      - uses: codecov/codecov-action@v7.2.0
         with:
           use_oidc: true
           files: ./target/site/jacoco/jacoco.xml
