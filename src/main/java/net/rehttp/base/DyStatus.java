@@ -153,7 +153,9 @@ final class DyStatus implements Status {
             .add("minutes_left").set(DyStatus.age(when)).up()
             .add("ttl_minutes_left").set(DyStatus.age(ttl)).up();
         if (full) {
-            dirs.add("request")
+            dirs.add("success")
+                .set(item.get("success").s()).up()
+                .add("request")
                 .set(Xembler.escape(item.get("request").s())).up()
                 .add("response")
                 .set(Xembler.escape(item.get("response").s())).up();

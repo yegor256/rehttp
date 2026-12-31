@@ -7,6 +7,7 @@ package net.rehttp.tk;
 import com.jcabi.matchers.XhtmlMatchers;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -60,6 +61,41 @@ final class TkAppITCase {
             }
         ).exec(TkAppITCase::check);
         MatcherAssert.assertThat(count.get(), Matchers.equalTo(0));
+    }
+
+    @Test
+    void hidesRetryForSuccessfulDelivery() throws Exception {
+        TkAppITCase.details(HttpURLConnection.HTTP_OK, false);
+    }
+
+    @Test
+    void showsRetryForFailedDelivery() throws Exception {
+        TkAppITCase.details(HttpURLConnection.HTTP_INTERNAL_ERROR, true);
+    }
+
+    private static void details(final int code, final boolean retry)
+        throws Exception {
+        new FtRemote((Take) req -> new RsWithStatus(code)).exec(
+            home -> {
+                final Base base = new DyBase(new Dynamo());
+                final URL url = home.toURL();
+                final long time = System.currentTimeMillis();
+                base.target(url, time).act(new RqFake("GET", "/"));
+                final String path = String.format(
+                    "/d?u=%s&t=%d",
+                    URLEncoder.encode(url.toString(), StandardCharsets.UTF_8),
+                    time
+                );
+                MatcherAssert.assertThat(
+                    new RsPrint(
+                        new TkApp(base).act(new RqFake("GET", path))
+                    ).printBody(),
+                    retry
+                        ? Matchers.containsString("Next attempt on:")
+                        : Matchers.not(Matchers.containsString("Next attempt on:"))
+                );
+            }
+        );
     }
 
     private static void check(final URI home) throws Exception {
