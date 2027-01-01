@@ -11,6 +11,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.rehttp.Dynamo;
 import net.rehttp.Retry;
 import net.rehttp.base.Base;
@@ -65,37 +66,46 @@ final class TkAppITCase {
 
     @Test
     void hidesRetryForSuccessfulDelivery() throws Exception {
-        TkAppITCase.details(HttpURLConnection.HTTP_OK, false);
+        MatcherAssert.assertThat(
+            "Successful delivery must not show another attempt",
+            TkAppITCase.details(HttpURLConnection.HTTP_OK),
+            Matchers.not(Matchers.containsString("Next attempt on:"))
+        );
     }
 
     @Test
     void showsRetryForFailedDelivery() throws Exception {
-        TkAppITCase.details(HttpURLConnection.HTTP_INTERNAL_ERROR, true);
+        MatcherAssert.assertThat(
+            "Failed delivery must show the next attempt",
+            TkAppITCase.details(HttpURLConnection.HTTP_INTERNAL_ERROR),
+            Matchers.containsString("Next attempt on:")
+        );
     }
 
-    private static void details(final int code, final boolean retry)
-        throws Exception {
+    private static String details(final int code) throws Exception {
+        final AtomicReference<String> report = new AtomicReference<>();
         new FtRemote((Take) req -> new RsWithStatus(code)).exec(
             home -> {
                 final Base base = new DyBase(new Dynamo());
                 final URL url = home.toURL();
                 final long time = System.currentTimeMillis();
                 base.target(url, time).act(new RqFake("GET", "/"));
-                final String path = String.format(
-                    "/d?u=%s&t=%d",
-                    URLEncoder.encode(url.toString(), StandardCharsets.UTF_8),
-                    time
-                );
-                MatcherAssert.assertThat(
+                report.set(
                     new RsPrint(
-                        new TkApp(base).act(new RqFake("GET", path))
-                    ).printBody(),
-                    retry
-                        ? Matchers.containsString("Next attempt on:")
-                        : Matchers.not(Matchers.containsString("Next attempt on:"))
+                        new TkApp(base).act(
+                            new RqFake(
+                                "GET", String.format(
+                                    "/d?u=%s&t=%d",
+                                    URLEncoder.encode(url.toString(), StandardCharsets.UTF_8),
+                                    time
+                                )
+                            )
+                        )
+                    ).printBody()
                 );
             }
         );
+        return report.get();
     }
 
     private static void check(final URI home) throws Exception {
