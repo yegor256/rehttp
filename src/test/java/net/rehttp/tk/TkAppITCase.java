@@ -38,6 +38,11 @@ import org.takes.rs.RsWithStatus;
  */
 final class TkAppITCase {
 
+    /**
+     * Retry row in the rendered details.
+     */
+    private static final String RETRY = ".//*[local-name()='p'][starts-with(.,'Next attempt on:')]";
+
     @BeforeEach
     void resourcesAvailable() {
         Assumptions.assumeFalse(
@@ -67,18 +72,36 @@ final class TkAppITCase {
     @Test
     void hidesRetryForSuccessfulDelivery() throws Exception {
         MatcherAssert.assertThat(
-            "Successful delivery must not show another attempt",
-            TkAppITCase.details(HttpURLConnection.HTTP_OK),
-            Matchers.not(Matchers.containsString("Next attempt on:"))
+            "Successful delivery must render its HTTP code without another attempt",
+            XhtmlMatchers.xhtml(TkAppITCase.details(HttpURLConnection.HTTP_OK)),
+            XhtmlMatchers.hasXPaths(
+                TkAppITCase.status(HttpURLConnection.HTTP_OK),
+                String.format("/*[local-name()='html'][not(%s)]", TkAppITCase.RETRY)
+            )
+        );
+    }
+
+    @Test
+    void hidesRetryForTerminalDelivery() throws Exception {
+        MatcherAssert.assertThat(
+            "Terminal delivery must render its HTTP code without another attempt",
+            XhtmlMatchers.xhtml(TkAppITCase.details(HttpURLConnection.HTTP_NOT_FOUND)),
+            XhtmlMatchers.hasXPaths(
+                TkAppITCase.status(HttpURLConnection.HTTP_NOT_FOUND),
+                String.format("/*[local-name()='html'][not(%s)]", TkAppITCase.RETRY)
+            )
         );
     }
 
     @Test
     void showsRetryForFailedDelivery() throws Exception {
         MatcherAssert.assertThat(
-            "Failed delivery must show the next attempt",
-            TkAppITCase.details(HttpURLConnection.HTTP_INTERNAL_ERROR),
-            Matchers.containsString("Next attempt on:")
+            "Failed delivery must render its HTTP code and next attempt",
+            XhtmlMatchers.xhtml(TkAppITCase.details(HttpURLConnection.HTTP_INTERNAL_ERROR)),
+            XhtmlMatchers.hasXPaths(
+                TkAppITCase.status(HttpURLConnection.HTTP_INTERNAL_ERROR),
+                String.format("/*[local-name()='html'][%s]", TkAppITCase.RETRY)
+            )
         );
     }
 
@@ -92,20 +115,37 @@ final class TkAppITCase {
                 base.target(url, time).act(new RqFake("GET", "/"));
                 report.set(
                     new RsPrint(
-                        new TkApp(base).act(
-                            new RqFake(
-                                "GET", String.format(
-                                    "/d?u=%s&t=%d",
-                                    URLEncoder.encode(url.toString(), StandardCharsets.UTF_8),
-                                    time
-                                )
-                            )
-                        )
+                        new TkApp(base).act(TkAppITCase.request(url, time))
                     ).printBody()
                 );
             }
         );
         return report.get();
+    }
+
+    private static String status(final int code) {
+        return String.format(
+            String.join(
+                "",
+                "//*[local-name()='p'][starts-with(.,'Recent HTTP code:')",
+                " and *[local-name()='code']='%d']"
+            ),
+            code
+        );
+    }
+
+    private static RqFake request(final URL url, final long time) {
+        return new RqFake(
+            new ListOf<>(
+                String.format(
+                    "GET /d?u=%s&t=%d",
+                    URLEncoder.encode(url.toString(), StandardCharsets.UTF_8),
+                    time
+                ),
+                "Host: www.rehttp.net", "Accept: text/html"
+            ),
+            ""
+        );
     }
 
     private static void check(final URI home) throws Exception {
