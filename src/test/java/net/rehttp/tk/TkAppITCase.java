@@ -7,9 +7,11 @@ package net.rehttp.tk;
 import com.jcabi.matchers.XhtmlMatchers;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.rehttp.Dynamo;
 import net.rehttp.Retry;
 import net.rehttp.base.Base;
@@ -36,6 +38,11 @@ import org.takes.rs.RsWithStatus;
  */
 final class TkAppITCase {
 
+    /**
+     * Retry row in the rendered details.
+     */
+    private static final String RETRY = ".//*[local-name()='p'][starts-with(.,'Next attempt on:')]";
+
     @BeforeEach
     void resourcesAvailable() {
         Assumptions.assumeFalse(
@@ -60,6 +67,85 @@ final class TkAppITCase {
             }
         ).exec(TkAppITCase::check);
         MatcherAssert.assertThat(count.get(), Matchers.equalTo(0));
+    }
+
+    @Test
+    void hidesRetryForSuccessfulDelivery() throws Exception {
+        MatcherAssert.assertThat(
+            "Successful delivery must render its HTTP code without another attempt",
+            XhtmlMatchers.xhtml(TkAppITCase.details(HttpURLConnection.HTTP_OK)),
+            XhtmlMatchers.hasXPaths(
+                TkAppITCase.status(HttpURLConnection.HTTP_OK),
+                String.format("/*[local-name()='html'][not(%s)]", TkAppITCase.RETRY)
+            )
+        );
+    }
+
+    @Test
+    void hidesRetryForTerminalDelivery() throws Exception {
+        MatcherAssert.assertThat(
+            "Terminal delivery must render its HTTP code without another attempt",
+            XhtmlMatchers.xhtml(TkAppITCase.details(HttpURLConnection.HTTP_NOT_FOUND)),
+            XhtmlMatchers.hasXPaths(
+                TkAppITCase.status(HttpURLConnection.HTTP_NOT_FOUND),
+                String.format("/*[local-name()='html'][not(%s)]", TkAppITCase.RETRY)
+            )
+        );
+    }
+
+    @Test
+    void showsRetryForFailedDelivery() throws Exception {
+        MatcherAssert.assertThat(
+            "Failed delivery must render its HTTP code and next attempt",
+            XhtmlMatchers.xhtml(TkAppITCase.details(HttpURLConnection.HTTP_INTERNAL_ERROR)),
+            XhtmlMatchers.hasXPaths(
+                TkAppITCase.status(HttpURLConnection.HTTP_INTERNAL_ERROR),
+                String.format("/*[local-name()='html'][%s]", TkAppITCase.RETRY)
+            )
+        );
+    }
+
+    private static String details(final int code) throws Exception {
+        final AtomicReference<String> report = new AtomicReference<>();
+        new FtRemote((Take) req -> new RsWithStatus(code)).exec(
+            home -> {
+                final Base base = new DyBase(new Dynamo());
+                final URL url = home.toURL();
+                final long time = System.currentTimeMillis();
+                base.target(url, time).act(new RqFake("GET", "/"));
+                report.set(
+                    new RsPrint(
+                        new TkApp(base).act(TkAppITCase.request(url, time))
+                    ).printBody()
+                );
+            }
+        );
+        return report.get();
+    }
+
+    private static String status(final int code) {
+        return String.format(
+            String.join(
+                "",
+                "//*[local-name()='p'][starts-with(.,'Recent HTTP code:')",
+                " and *[local-name()='code']='%d']"
+            ),
+            code
+        );
+    }
+
+    private static RqFake request(final URL url, final long time) {
+        return new RqFake(
+            new ListOf<>(
+                String.format(
+                    "GET /d?u=%s&t=%d",
+                    URLEncoder.encode(url.toString(), StandardCharsets.UTF_8),
+                    time
+                ),
+                "Host: www.rehttp.net", "Accept: text/html"
+            ),
+            ""
+        );
     }
 
     private static void check(final URI home) throws Exception {

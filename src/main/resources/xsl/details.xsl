@@ -36,10 +36,12 @@
         <xsl:value-of select="code"/>
       </code>
     </p>
-    <p>
-      <xsl:text>Next attempt on: </xsl:text>
-      <xsl:value-of select="when_utc"/>
-    </p>
+    <xsl:if test="success = 'false'">
+      <p>
+        <xsl:text>Next attempt on: </xsl:text>
+        <xsl:value-of select="when_utc"/>
+      </p>
+    </xsl:if>
     <p>
       <xsl:text>HTTP request:</xsl:text>
     </p>
